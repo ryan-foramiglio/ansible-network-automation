@@ -1,0 +1,4 @@
+---
+# Raiz onde os backups e relatórios são gravados (no controller / execution environment).
+# No AAP, aponte BACKUP_ROOT para um volume persistente.
+backup_root: "{{ lookup('ansible.builtin.env', 'BACKUP_ROOT') | default(playbook_dir ~ '/../backups', true) }}"

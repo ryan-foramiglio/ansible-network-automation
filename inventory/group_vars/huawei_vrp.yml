@@ -1,0 +1,14 @@
+---
+platform: huawei_vrp
+vendor: HUAWEI
+ansible_network_os: community.network.ce
+
+backup_command: display current-configuration
+# Linhas que mudam a cada coleta e só geram ruído no diff entre backups
+backup_strip_regex: '(?m)^!(Software Version|Last configuration was) .*\r?\n'
+
+acl_vty_range: "0 4"
+# VRP (linha S): "system-view". CloudEngine em modo two-stage: mantenha
+# "system-view" e use huawei_commit: true (ou "system-view immediately").
+huawei_config_mode: system-view
+huawei_commit: false

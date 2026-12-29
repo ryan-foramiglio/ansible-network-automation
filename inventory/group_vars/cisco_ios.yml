@@ -1,0 +1,12 @@
+---
+platform: cisco_ios
+vendor: CISCO
+ansible_network_os: cisco.ios.ios
+ansible_become: true
+ansible_become_method: ansible.netcommon.enable
+
+backup_command: show running-config
+# Linhas que mudam a cada coleta e só geram ruído no diff entre backups
+backup_strip_regex: '(?m)^(Building configuration\.\.\.|Current configuration : \d+ bytes|! (Last configuration change|NVRAM config last updated) .*)\r?\n'
+
+acl_vty_range: "0 15"
