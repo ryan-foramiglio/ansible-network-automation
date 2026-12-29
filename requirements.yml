@@ -1,0 +1,10 @@
+---
+collections:
+  - name: ansible.netcommon
+    version: ">=6.0.0"
+  - name: cisco.ios
+    version: ">=8.0.0"
+  # Huawei (VRP / CloudEngine): a community.network foi descontinuada e não tem
+  # substituta oficial. Versão fixada na última série estável (ver README).
+  - name: community.network
+    version: ">=5.0.0,<6.0.0"
