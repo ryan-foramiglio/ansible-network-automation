@@ -67,6 +67,10 @@ flowchart LR
 ### Pré-requisitos
 
 ```bash
+# Opção 1: pacote completo (o Ansible 11 já traz as três coleções)
+pip install "ansible>=11,<12" ansible-pylibssh
+
+# Opção 2: ansible-core + coleções do Galaxy
 pip install ansible-core ansible-pylibssh
 ansible-galaxy collection install -r requirements.yml
 
@@ -143,7 +147,7 @@ Depois, se necessário, reaplicar o trecho da ACL salvo no backup `PRE-GMUD` daq
 
 ## Nota sobre o Huawei
 
-A coleção `community.network`, que traz o suporte a Huawei (`ce`), foi **descontinuada e não tem substituta oficial**. Ela está fixada em `>=5.0.0,<6.0.0` no `requirements.yml`.
+A coleção `community.network`, que traz o suporte a Huawei (`ce`), foi **descontinuada e não tem substituta oficial**. Ela está fixada em `>=5.0.0,<6.0.0` no `requirements.yml`, e o pacote `ansible` 11 é a última versão que ainda a inclui. Por isso o CI usa esse pacote.
 
 Os comandos de configuração vão **numa única task** (`system-view` → comandos → `return`), porque o `network_cli` volta ao modo de usuário a cada nova task. Isso funciona tanto em **VRP (linha S)** quanto em **CloudEngine**; para CloudEngine em modo two-stage, use `huawei_commit: true`.
 
