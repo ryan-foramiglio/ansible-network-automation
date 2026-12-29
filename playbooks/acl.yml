@@ -1,0 +1,40 @@
+---
+# GMUD: aplica a ACL de gerência padronizada nas linhas VTY (SSH).
+#   Pré-checagem: anti-lockout + backup automático em backups/AAAAMMDD/PRE-GMUD/
+#   Execução:     em lotes (serial), para no primeiro erro
+#   Validação:    relê a ACL e o vínculo nas VTY
+#   Rollback:     ver README (restauração a partir do backup PRE-GMUD)
+#
+# Prévia sem alterar nada: ansible-playbook playbooks/acl.yml --check --diff
+
+- name: Prepara a mudança
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Define a data da execução
+      ansible.builtin.set_fact:
+        backup_date: "{{ now(fmt='%Y%m%d') }}"
+
+- name: GMUD | ACL de gerência nas linhas VTY
+  hosts: "{{ target | default('switches') }}"
+  gather_facts: false
+  serial: "{{ acl_serial | default('20%') }}"
+  max_fail_percentage: 0
+  vars:
+    backup_date: "{{ hostvars['localhost']['backup_date'] }}"
+    backup_dir: "{{ backup_root }}/{{ backup_date }}/PRE-GMUD/{{ vendor }}/{{ site }}"
+  tasks:
+    - name: Pré-checagem | Garante que o controller não será bloqueado
+      ansible.builtin.assert:
+        that:
+          - acl_controller_network in (acl_mgmt_entries | map(attribute='network') | list)
+        fail_msg: >-
+          O controller ({{ acl_controller_network }}) não está liberado na ACL.
+          Mudança abortada para evitar perda de acesso aos switches.
+        quiet: true
+
+    - name: Pré-checagem | Backup da configuração antes da mudança
+      ansible.builtin.include_tasks: tasks/backup_config.yml
+
+    - name: Execução e validação | {{ platform }}
+      ansible.builtin.include_tasks: "tasks/acl_{{ platform }}.yml"

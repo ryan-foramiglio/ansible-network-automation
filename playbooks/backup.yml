@@ -1,0 +1,85 @@
+---
+# Backup de configuração dos switches.
+# Saída: backups/AAAAMMDD/FABRICANTE/SITE/<host>.cfg + backups/AAAAMMDD/ERROS/relatorio_backup.txt
+# Termina com erro se algum switch ficou sem backup (para o AAP disparar alerta).
+
+- name: Prepara a execução do backup
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Define a data da execução
+      ansible.builtin.set_fact:
+        backup_date: "{{ now(fmt='%Y%m%d') }}"
+
+- name: Backup de configuração dos switches
+  hosts: "{{ target | default('switches') }}"
+  gather_facts: false
+  vars:
+    backup_date: "{{ hostvars['localhost']['backup_date'] }}"
+    backup_dir: "{{ backup_root }}/{{ backup_date }}/{{ vendor }}/{{ site }}"
+  tasks:
+    - name: Registra os switches desta execução
+      ansible.builtin.set_fact:
+        backup_hosts: "{{ ansible_play_hosts_all }}"
+      delegate_to: localhost
+      delegate_facts: true
+      run_once: true
+
+    - name: Coleta e grava a configuração
+      block:
+        - name: Executa o backup
+          ansible.builtin.include_tasks: tasks/backup_config.yml
+
+        - name: Marca o backup como concluído
+          ansible.builtin.set_fact:
+            backup_status: OK
+      rescue:
+        - name: Registra a falha deste switch
+          ansible.builtin.set_fact:
+            backup_status: FALHA
+            backup_error: "{{ ansible_failed_result.msg | default('erro não identificado') }}"
+
+- name: Relatório da execução
+  hosts: localhost
+  gather_facts: false
+  vars:
+    report_file: "{{ backup_root }}/{{ backup_date }}/ERROS/relatorio_backup.txt"
+  tasks:
+    - name: Separa switches com sucesso e com falha
+      ansible.builtin.set_fact:
+        backup_ok: >-
+          {{ backup_hosts | default([])
+             | map('extract', hostvars)
+             | selectattr('backup_status', 'defined')
+             | selectattr('backup_status', 'equalto', 'OK')
+             | map(attribute='inventory_hostname')
+             | list }}
+
+    - name: Lista os switches sem backup (falha ou inacessível)
+      ansible.builtin.set_fact:
+        backup_falhas: "{{ backup_hosts | default([]) | difference(backup_ok) }}"
+
+    - name: Garante a pasta do relatório
+      ansible.builtin.file:
+        path: "{{ report_file | dirname }}"
+        state: directory
+        mode: "0750"
+
+    - name: Gera o relatório de falhas
+      ansible.builtin.template:
+        src: relatorio_backup.txt.j2
+        dest: "{{ report_file }}"
+        mode: "0640"
+
+    - name: Mostra o resumo
+      ansible.builtin.debug:
+        msg: >-
+          Backup {{ backup_date }}: {{ backup_ok | length }} OK,
+          {{ backup_falhas | length }} com falha. Relatório: {{ report_file }}
+
+    - name: Falha a execução se algum switch ficou sem backup
+      ansible.builtin.fail:
+        msg: "{{ backup_falhas | length }} switch(es) sem backup: {{ backup_falhas | join(', ') }}"
+      when:
+        - backup_falhas | length > 0
+        - backup_fail_on_error | default(true) | bool
