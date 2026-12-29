@@ -1,0 +1,15 @@
+Relatório de backup de switches - {{ backup_date }}
+Gerado em: {{ now(fmt='%d/%m/%Y %H:%M') }}
+
+Total de switches: {{ backup_hosts | default([]) | length }}
+Com backup:        {{ backup_ok | length }}
+Sem backup:        {{ backup_falhas | length }}
+
+{% if backup_falhas %}
+Switches sem backup:
+{% for h in backup_falhas | sort %}
+- {{ h }} ({{ hostvars[h].vendor | default('?') }} / {{ hostvars[h].site | default('?') }}): {{ hostvars[h].backup_error | default('sem resposta (inacessível)') }}
+{% endfor %}
+{% else %}
+Nenhuma falha.
+{% endif %}
