@@ -1,0 +1,10 @@
+# Segredos
+inventory/group_vars/switches/vault.yml
+.vault_pass*
+
+# Saídas locais
+backups/
+collections/
+context/
+*.retry
+__pycache__/
