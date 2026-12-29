@@ -1,0 +1,65 @@
+---
+# Cisco IOS: ACL standard nomeada via módulo de recurso (idempotente) + vínculo nas VTY.
+
+- name: Execução | Monta as entradas da ACL
+  ansible.builtin.set_fact:
+    acl_cisco_aces: "{{ acl_cisco_aces | default([]) + [ace] }}"
+  vars:
+    ace:
+      sequence: "{{ (idx + 1) * 10 }}"
+      grant: permit
+      source: >-
+        {{ {'host': item.network} if item.wildcard == '0.0.0.0'
+           else {'address': item.network, 'wildcard_bits': item.wildcard} }}
+  loop: "{{ acl_mgmt_entries }}"
+  loop_control:
+    index_var: idx
+    label: "{{ item.network }} ({{ item.descricao }})"
+
+- name: Execução | Aplica a ACL (substitui apenas esta ACL)
+  cisco.ios.ios_acls:
+    config:
+      - afi: ipv4
+        acls:
+          - name: "{{ acl_mgmt_name }}"
+            acl_type: standard
+            aces: "{{ acl_cisco_aces + [{'sequence': 1000, 'grant': 'deny', 'source': {'any': true}, 'log': {'set': true}}] }}"
+    state: replaced
+  register: acl_cisco_result
+
+- name: Execução | Mostra os comandos gerados
+  ansible.builtin.debug:
+    var: acl_cisco_result.commands
+  when: acl_cisco_result.commands | default([]) | length > 0
+
+- name: Execução | Vincula a ACL às linhas VTY
+  cisco.ios.ios_config:
+    parents: "line vty {{ acl_vty_range }}"
+    lines:
+      - "access-class {{ acl_mgmt_name }} in"
+  register: acl_cisco_vty
+
+- name: Execução | Salva a configuração
+  cisco.ios.ios_config:
+    save_when: modified
+  when: not ansible_check_mode
+
+- name: Validação | Lê a ACL e a configuração das VTY
+  cisco.ios.ios_command:
+    commands:
+      - "show ip access-lists {{ acl_mgmt_name }}"
+      - "show running-config | section line vty"
+  register: acl_cisco_check
+  when: not ansible_check_mode
+
+- name: Validação | Confere as redes liberadas e o vínculo nas VTY
+  ansible.builtin.assert:
+    that:
+      - acl_cisco_check.stdout[0] is search(item.network | regex_escape)
+      - acl_cisco_check.stdout[1] is search('access-class ' ~ acl_mgmt_name ~ ' in')
+    fail_msg: "ACL fora do esperado para {{ item.network }}: aplicar rollback (ver README)."
+    quiet: true
+  loop: "{{ acl_mgmt_entries }}"
+  loop_control:
+    label: "{{ item.network }}"
+  when: not ansible_check_mode

@@ -1,0 +1,88 @@
+---
+# Huawei VRP: os comandos de configuração vão numa única task (system-view ... return),
+# porque o network_cli volta ao modo de usuário a cada nova task.
+# Só aplica se a ACL e o vínculo nas VTY não estiverem conformes (idempotência).
+
+- name: Execução | Monta as regras da ACL
+  ansible.builtin.set_fact:
+    acl_huawei_rules: >-
+      {{ acl_huawei_rules | default([])
+         + ['rule ' ~ ((idx + 1) * 5) ~ ' permit source ' ~ item.network ~ ' '
+            ~ (item.wildcard if item.wildcard != '0.0.0.0' else '0')] }}
+  loop: "{{ acl_mgmt_entries }}"
+  loop_control:
+    index_var: idx
+    label: "{{ item.network }} ({{ item.descricao }})"
+
+- name: Execução | Define o estado desejado
+  ansible.builtin.set_fact:
+    acl_huawei_desejado: "{{ acl_huawei_rules + ['rule ' ~ acl_deny_rule_id ~ ' deny'] }}"
+    acl_huawei_vinculo: "acl {{ acl_mgmt_number }} inbound"
+
+- name: Pré-checagem | Lê a ACL e o vínculo atuais
+  community.network.ce_command:
+    commands:
+      - "display acl {{ acl_mgmt_number }}"
+      - "display current-configuration | include {{ acl_huawei_vinculo }}"
+  register: acl_huawei_atual
+  failed_when: false
+
+- name: Pré-checagem | Avalia se o switch já está conforme
+  ansible.builtin.set_fact:
+    acl_huawei_conforme: >-
+      {{ (acl_huawei_desejado | reject('in', acl_huawei_atual.stdout[0] | default('')) | list | length == 0)
+         and (acl_huawei_vinculo in (acl_huawei_atual.stdout[1] | default(''))) }}
+
+- name: Execução | Monta a sequência de comandos
+  ansible.builtin.set_fact:
+    acl_huawei_comandos: >-
+      {{ [huawei_config_mode, 'acl number ' ~ acl_mgmt_number]
+         + acl_huawei_desejado
+         + ['quit', 'user-interface vty ' ~ acl_vty_range, acl_huawei_vinculo]
+         + (['commit'] if huawei_commit | bool else [])
+         + ['return'] }}
+  when: not acl_huawei_conforme | bool
+
+- name: Execução | Prévia dos comandos (check mode)
+  ansible.builtin.debug:
+    var: acl_huawei_comandos
+  changed_when: true
+  when:
+    - not acl_huawei_conforme | bool
+    - ansible_check_mode
+
+- name: Execução | Aplica a ACL e o vínculo nas VTY
+  community.network.ce_command:
+    commands: "{{ acl_huawei_comandos }}"
+  changed_when: true
+  when:
+    - not acl_huawei_conforme | bool
+    - not ansible_check_mode
+
+- name: Execução | Salva a configuração
+  community.network.ce_command:
+    commands:
+      - command: save
+        prompt: "Y/N"
+        answer: "y"
+  changed_when: true
+  when:
+    - not acl_huawei_conforme | bool
+    - not ansible_check_mode
+
+- name: Validação | Relê a ACL e o vínculo
+  community.network.ce_command:
+    commands:
+      - "display acl {{ acl_mgmt_number }}"
+      - "display current-configuration | include {{ acl_huawei_vinculo }}"
+  register: acl_huawei_check
+  when: not ansible_check_mode
+
+- name: Validação | Confere as regras e o vínculo nas VTY
+  ansible.builtin.assert:
+    that:
+      - acl_huawei_desejado | reject('in', acl_huawei_check.stdout[0]) | list | length == 0
+      - acl_huawei_vinculo in acl_huawei_check.stdout[1]
+    fail_msg: "ACL fora do esperado em {{ inventory_hostname }}: aplicar rollback (ver README)."
+    quiet: true
+  when: not ansible_check_mode

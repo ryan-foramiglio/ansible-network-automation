@@ -1,0 +1,24 @@
+---
+# Coleta a configuração de um switch e grava no controller.
+# Espera: backup_command, backup_strip_regex, backup_dir (definidos por plataforma / play).
+
+- name: Coleta a configuração atual | {{ vendor }}
+  ansible.netcommon.cli_command:
+    command: "{{ backup_command }}"
+  register: backup_running
+
+- name: Garante a pasta de destino
+  ansible.builtin.file:
+    path: "{{ backup_dir }}"
+    state: directory
+    mode: "0750"
+  delegate_to: localhost
+  become: false
+
+- name: Grava o arquivo de backup
+  ansible.builtin.copy:
+    content: "{{ backup_running.stdout | regex_replace(backup_strip_regex, '') }}\n"
+    dest: "{{ backup_dir }}/{{ inventory_hostname }}.cfg"
+    mode: "0640"
+  delegate_to: localhost
+  become: false
