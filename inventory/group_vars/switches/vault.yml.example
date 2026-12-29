@@ -1,0 +1,8 @@
+---
+# Uso local:
+#   cp inventory/group_vars/switches/vault.yml.example inventory/group_vars/switches/vault.yml
+#   ansible-vault encrypt inventory/group_vars/switches/vault.yml
+# No AAP, não crie este arquivo: use uma credencial do tipo "Network".
+ansible_user: CHANGE_ME
+ansible_password: CHANGE_ME
+ansible_become_password: CHANGE_ME

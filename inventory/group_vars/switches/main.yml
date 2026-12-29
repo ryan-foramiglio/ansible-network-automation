@@ -1,0 +1,4 @@
+---
+# Conexão comum a todos os switches.
+# Credenciais: vault.yml (uso local) ou credencial "Network" no AAP.
+ansible_connection: ansible.netcommon.network_cli
