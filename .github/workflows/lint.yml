@@ -21,17 +21,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Instala as ferramentas
-        run: pip install ansible-core ansible-lint yamllint
-
-      - name: Instala as coleções (com novas tentativas se o Galaxy oscilar)
-        run: |
-          for i in 1 2 3 4 5; do
-            ansible-galaxy collection install -r requirements.yml && exit 0
-            echo "Galaxy indisponível (tentativa $i), aguardando..."
-            sleep $((i * 15))
-          done
-          exit 1
+      # O pacote ansible 11 (PyPI) já traz ansible.netcommon, cisco.ios e
+      # community.network: o CI não depende da disponibilidade do Galaxy.
+      - name: Instala Ansible e as ferramentas de lint
+        run: pip install "ansible>=11,<12" ansible-lint yamllint
 
       - name: yamllint
         run: yamllint .
@@ -42,4 +35,4 @@ jobs:
           ansible-playbook playbooks/acl.yml --syntax-check
 
       - name: ansible-lint
-        run: ansible-lint
+        run: ansible-lint --offline
